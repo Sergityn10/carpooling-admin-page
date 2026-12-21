@@ -95,21 +95,32 @@ function refreshToken(): Promise<string | null> {
 
 // ─── HTTP core ───
 
+const DEFAULT_TIMEOUT_MS = 15000;
+
+/** Opciones propias además de las de fetch. */
+type HttpInit = RequestInit & {
+  skipRefresh?: boolean;
+  /** Tiempo máximo de la petición (por defecto 15 s). */
+  timeoutMs?: number;
+};
+
 async function rawFetch<T>(
   api: ApiName,
   path: string,
-  init?: RequestInit,
+  init?: HttpInit,
 ): Promise<T> {
   const token = getAuthToken();
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const { timeoutMs = DEFAULT_TIMEOUT_MS, skipRefresh: _skip, ...fetchInit } =
+    init ?? {};
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(`${getBaseUrl(api)}${path}`, {
       credentials: "include",
-      ...init,
+      ...fetchInit,
       signal: controller.signal,
       headers: {
-        ...(init?.headers ?? {}),
+        ...(fetchInit.headers ?? {}),
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
@@ -215,7 +226,7 @@ export async function httpBlob(
 export async function http<T>(
   api: ApiName,
   path: string,
-  init?: RequestInit & { skipRefresh?: boolean },
+  init?: HttpInit,
 ): Promise<T> {
   try {
     return await rawFetch<T>(api, path, init);

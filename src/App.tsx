@@ -17,6 +17,7 @@ import FeedbackPage from "./pages/FeedbackPage";
 import CaesPage from "./pages/CaesPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import SpatialValidationPage from "./pages/SpatialValidationPage";
+import PredictionsPage from "./pages/PredictionsPage";
 
 function LegacyCompanyRedirect() {
   const { id } = useParams();
@@ -46,6 +47,7 @@ export default function App() {
         <Route path="/viajes/:id" element={<TripDetailPage />} />
         <Route path="/eventos" element={<EventsPage />} />
         <Route path="/eventos/:id" element={<EventDetailPage />} />
+        <Route path="/predicciones" element={<PredictionsPage />} />
 
         {/* Organizaciones (B2B Ecosistema) */}
         <Route path="/organizaciones" element={<OrganizationsPage />} />

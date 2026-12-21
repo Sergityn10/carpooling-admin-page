@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Bell,
+  BrainCircuit,
   Calendar,
   Building2,
   FileCheck,
@@ -82,6 +83,20 @@ export default function Layout() {
             >
               <Calendar size={16} />
               Eventos
+            </NavLink>
+
+            <NavLink
+              to="/predicciones"
+              className={({ isActive }) =>
+                clsx(
+                  navItemBase,
+                  isActive ? "bg-panel-100 text-panel-900" : "text-gray-700",
+                  "mt-1",
+                )
+              }
+            >
+              <BrainCircuit size={16} />
+              Predicciones
             </NavLink>
 
             <NavLink

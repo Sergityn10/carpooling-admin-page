@@ -11,6 +11,7 @@ import { Table, Td, Th } from "../components/ui/Table";
 import { formatDateTime } from "../lib/format";
 import LocationPicker from "../components/LocationPicker";
 import ImageInput from "../components/ui/ImageInput";
+import EventPredictionCard from "../features/predictions/components/EventPredictionCard";
 
 export default function EventDetailPage() {
   const { id } = useParams();
@@ -132,6 +133,8 @@ export default function EventDetailPage() {
               value={event.end_date ? formatDateTime(event.end_date) : "-"}
             />
           </div>
+
+          <EventPredictionCard eventId={id} />
 
           <Card>
             <CardTitle>Detalles</CardTitle>
