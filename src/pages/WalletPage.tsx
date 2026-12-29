@@ -7,6 +7,8 @@ import type { Account, AccountUpdateInput, WalletConfig } from "../api/types";
 import Alert from "../components/ui/Alert";
 import { Card, CardSubtitle, CardTitle } from "../components/ui/Card";
 import Stat from "../components/ui/Stat";
+import ReasonForm from "../features/payments/components/ReasonForm";
+import { useSetPaymentBlock } from "../features/payments/hooks/usePayments";
 import { formatDateTime } from "../lib/format";
 
 function centsToEuro(cents?: number | null): string {
@@ -18,6 +20,10 @@ export default function WalletPage() {
   const { id } = useParams();
   const queryClient = useQueryClient();
   const [walletError, setWalletError] = useState<string | null>(null);
+
+  // Bloquear los pagos exige motivo y queda en la auditoría de pagos.
+  const paymentBlock = useSetPaymentBlock(id ?? "");
+  const [confirmingBlock, setConfirmingBlock] = useState(false);
 
   const userQuery = useQuery({
     queryKey: ["usuario", id],
@@ -260,14 +266,35 @@ export default function WalletPage() {
                 label="Pagos"
                 description="Permite pagos de trayectos"
                 enabled={wallet.payments_enabled}
-                disabled={!wallet.wallet_enabled || saving}
-                onToggle={() =>
-                  updateWalletMutation.mutate({
-                    payments_enabled: !wallet.payments_enabled,
-                  })
-                }
+                disabled={confirmingBlock || saving}
+                onToggle={() => {
+                  paymentBlock.reset();
+                  setConfirmingBlock(true);
+                }}
               />
             </div>
+            {confirmingBlock ? (
+              <div className="mt-3">
+                <ReasonForm
+                  title={wallet.payments_enabled ? "Bloquear pagos" : "Desbloquear pagos"}
+                  confirmLabel={wallet.payments_enabled ? "Bloquear" : "Desbloquear"}
+                  danger={wallet.payments_enabled}
+                  isPending={paymentBlock.isPending}
+                  error={paymentBlock.error?.message}
+                  onCancel={() => setConfirmingBlock(false)}
+                  onConfirm={(reason) =>
+                    paymentBlock.mutate(
+                      { blocked: wallet.payments_enabled, reason },
+                      { onSuccess: () => setConfirmingBlock(false) },
+                    )
+                  }
+                >
+                  {wallet.payments_enabled
+                    ? "No podrá hacer reservas de pago nuevas. Sí podrá pagar sus deudas con el enlace que le envíes."
+                    : "Podrá volver a hacer reservas de pago."}
+                </ReasonForm>
+              </div>
+            ) : null}
           </Card>
 
           {/* ─── Límites ─── */}
@@ -617,7 +644,13 @@ export default function WalletPage() {
                   resetWalletMutation.mutate();
                 }
               }}
-              disabled={resetWalletMutation.isPending}
+              // Restaurar borraría el bloqueo de pagos sin motivo ni auditoría.
+              disabled={resetWalletMutation.isPending || !wallet.payments_enabled}
+              title={
+                wallet.payments_enabled
+                  ? undefined
+                  : "Desbloquea antes los pagos de este usuario"
+              }
               className="flex items-center gap-1.5 rounded-lg border border-panel-200 px-3 py-2 text-sm font-medium text-gray-600 hover:bg-panel-50 disabled:opacity-50"
             >
               <RotateCcw size={16} />

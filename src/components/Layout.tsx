@@ -3,6 +3,7 @@ import {
   Bell,
   BrainCircuit,
   Calendar,
+  CreditCard,
   Building2,
   FileCheck,
   Lightbulb,
@@ -69,6 +70,20 @@ export default function Layout() {
             >
               <RouteIcon size={16} />
               Viajes
+            </NavLink>
+
+            <NavLink
+              to="/pagos"
+              className={({ isActive }) =>
+                clsx(
+                  navItemBase,
+                  isActive ? "bg-panel-100 text-panel-900" : "text-gray-700",
+                  "mt-1",
+                )
+              }
+            >
+              <CreditCard size={16} />
+              Pagos
             </NavLink>
 
             <NavLink

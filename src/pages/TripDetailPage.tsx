@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { api } from "../api/client";
@@ -10,6 +10,10 @@ import Alert from "../components/ui/Alert";
 import { Card, CardSubtitle, CardTitle } from "../components/ui/Card";
 import Stat from "../components/ui/Stat";
 import { Table, Td, Th } from "../components/ui/Table";
+import { IncidentBadges, PaymentStateBadge } from "../features/payments/components/Badge";
+import PaymentDrawer from "../features/payments/components/PaymentDrawer";
+import { usePayments } from "../features/payments/hooks/usePayments";
+import type { PaymentRow } from "../features/payments/types/payments.types";
 import { formatDateTime } from "../lib/format";
 
 function toLatLng(p: RecorridoPunto) {
@@ -21,6 +25,24 @@ const RESERVA_STATUS_COLORS: Record<string, string> = {
   completed: "bg-green-100 text-green-700",
   canceled: "bg-red-100 text-red-700",
 };
+
+const RESERVA_STATUS_LABELS: Record<string, string> = {
+  pending: "Pendiente",
+  completed: "Confirmada",
+  canceled: "Cancelada",
+};
+
+/**
+ * Pago que se muestra de cada reserva: el que tiene asignado y, si no consta, el
+ * primero con una incidencia activa o el más reciente.
+ */
+function pickPayment(payments: PaymentRow[], paymentIntentId?: string | null) {
+  return (
+    payments.find((p) => p.id === paymentIntentId) ??
+    payments.find((p) => p.incidents.some((i) => i.status === "open")) ??
+    payments[0]
+  );
+}
 
 export default function TripDetailPage() {
   const { id } = useParams();
@@ -49,6 +71,13 @@ export default function TripDetailPage() {
     queryFn: () => api.reservas.adminList({ id_trayecto: id, limit: 100 }),
     enabled: Boolean(id),
   });
+
+  const [openPaymentId, setOpenPaymentId] = useState<string | null>(null);
+  const reservationIds = (reservasQuery.data?.data ?? []).map((r) => r.id_reserva);
+  const paymentsQuery = usePayments(
+    { scope: "all", reservation_ids: reservationIds, limit: 100 },
+    { enabled: reservationIds.length > 0 },
+  );
 
   const queryClient = useQueryClient();
 
@@ -186,7 +215,15 @@ export default function TripDetailPage() {
         <CardTitle>Reservas</CardTitle>
         <CardSubtitle>Pasajeros con reserva en este trayecto</CardSubtitle>
 
-        <div className="mt-3">
+        <div className="mt-3 space-y-3">
+          {updateReservaMutation.isError ? (
+            <Alert variant="error" title="No se pudo cambiar la reserva">
+              {updateReservaMutation.error.message}
+            </Alert>
+          ) : null}
+          {paymentsQuery.isError ? (
+            <Alert variant="error">No se pudieron cargar los pagos.</Alert>
+          ) : null}
           {reservasQuery.isLoading ? (
             <Alert>Cargando reservas…</Alert>
           ) : reservasQuery.isError ? (
@@ -207,14 +244,28 @@ export default function TripDetailPage() {
                 </tr>
               </thead>
               <tbody>
-                {reservas.map((r) => (
+                {reservas.map((r) => {
+                  const payment = pickPayment(
+                    (paymentsQuery.data?.data ?? []).filter(
+                      (p) => p.id_reserva === r.id_reserva,
+                    ),
+                    r.stripe_payment_intent_id,
+                  );
+                  const hasPayment = Boolean(
+                    payment ||
+                      r.stripe_payment_intent_id ||
+                      r.stripe_checkout_session_id,
+                  );
+                  return (
                   <tr key={r.id_reserva} className="hover:bg-panel-50">
                     <Td className="font-medium">
                       <Link
                         className="text-panel-900 hover:underline"
                         to={`/usuarios/${r.user_id}`}
                       >
-                        {r.User?.name ?? r.user_id.slice(0, 8)}…
+                        {r.User?.name ??
+                          payment?.payer?.name ??
+                          `${r.user_id.slice(0, 8)}…`}
                       </Link>
                       {r.User?.email ? (
                         <div className="text-xs text-gray-500">
@@ -223,31 +274,41 @@ export default function TripDetailPage() {
                       ) : null}
                     </Td>
                     <Td>
-                      <select
-                        value={r.status}
-                        onChange={(e) => {
-                          const newStatus = e.target.value as ReservaStatus;
-                          if (newStatus !== r.status) {
+                      {hasPayment ? (
+                        // Con dinero de por medio la reserva cambia desde el pago.
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${RESERVA_STATUS_COLORS[r.status] ?? "bg-gray-100 text-gray-700"}`}
+                        >
+                          {RESERVA_STATUS_LABELS[r.status] ?? r.status}
+                        </span>
+                      ) : (
+                        <select
+                          aria-label="Estado de la reserva"
+                          value={r.status}
+                          onChange={(e) =>
                             updateReservaMutation.mutate({
                               reservaId: r.id_reserva,
-                              data: { status: newStatus },
-                            });
+                              data: { status: e.target.value as ReservaStatus },
+                            })
                           }
-                        }}
-                        disabled={updateReservaMutation.isPending}
-                        className={`rounded-full px-2 py-0.5 text-xs font-medium border-0 ${RESERVA_STATUS_COLORS[r.status] ?? "bg-gray-100 text-gray-700"}`}
-                      >
-                        <option value="pending">Pendiente</option>
-                        <option value="completed">Completada</option>
-                        <option value="canceled">Cancelada</option>
-                      </select>
+                          disabled={updateReservaMutation.isPending || r.status === "canceled"}
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium border-0 ${RESERVA_STATUS_COLORS[r.status] ?? "bg-gray-100 text-gray-700"}`}
+                        >
+                          {Object.entries(RESERVA_STATUS_LABELS).map(([value, label]) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </Td>
                     <Td>
                       <select
-                        value={r.trip_outcome ?? ""}
+                        aria-label="Resultado del viaje"
+                        value={r.trip_outcome ?? "pending"}
                         onChange={(e) => {
                           const newOutcome = e.target.value;
-                          if (newOutcome !== (r.trip_outcome ?? "")) {
+                          if (newOutcome !== (r.trip_outcome ?? "pending")) {
                             updateReservaMutation.mutate({
                               reservaId: r.id_reserva,
                               data: { trip_outcome: newOutcome },
@@ -257,21 +318,40 @@ export default function TripDetailPage() {
                         disabled={updateReservaMutation.isPending}
                         className="rounded-lg border border-panel-200 bg-white px-2 py-0.5 text-xs"
                       >
-                        <option value="">Sin resultado</option>
                         <option value="pending">Pendiente</option>
-                        <option value="completed">Completado</option>
-                        <option value="no_show">No se presentó</option>
-                        <option value="canceled">Cancelado</option>
+                        <option value="success">Realizado</option>
+                        <option value="issue">Con problema</option>
                       </select>
                     </Td>
                     <Td className="text-xs">
-                      {r.stripe_payment_intent_status ?? "-"}
+                      {payment ? (
+                        <div className="flex flex-col items-start gap-1">
+                          <PaymentStateBadge
+                            state={r.stripe_payment_intent_status ?? payment.state}
+                          />
+                          <IncidentBadges incidents={payment.incidents} />
+                          <button
+                            type="button"
+                            onClick={() => setOpenPaymentId(payment.id)}
+                            className="font-medium underline"
+                          >
+                            Gestionar
+                          </button>
+                        </div>
+                      ) : hasPayment ? (
+                        <PaymentStateBadge
+                          state={r.stripe_payment_intent_status ?? "pending"}
+                        />
+                      ) : (
+                        "-"
+                      )}
                     </Td>
                     <Td className="text-gray-600 text-sm">
                       {formatDateTime(r.created_at)}
                     </Td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </Table>
           )}
@@ -314,6 +394,13 @@ export default function TripDetailPage() {
           ) : null}
         </div>
       </Card>
+
+      {openPaymentId ? (
+        <PaymentDrawer
+          paymentId={openPaymentId}
+          onClose={() => setOpenPaymentId(null)}
+        />
+      ) : null}
 
       <div className="text-sm text-gray-600">
         <Link className="underline" to="/viajes">

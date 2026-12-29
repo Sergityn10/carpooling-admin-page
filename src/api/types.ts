@@ -420,7 +420,7 @@ export type CaeReportSummary = {
 
 export type ReservaStatus = "pending" | "completed" | "canceled";
 
-export type TripOutcome = "pending" | "completed" | "no_show" | "canceled";
+export type TripOutcome = "pending" | "success" | "issue";
 
 export type Reserva = {
   id_reserva: string;
@@ -430,6 +430,8 @@ export type Reserva = {
   trip_outcome?: TripOutcome | string;
   trip_outcome_reason?: string | null;
   trip_outcome_at?: string | null;
+  stripe_checkout_session_id?: string | null;
+  stripe_payment_intent_id?: string | null;
   stripe_payment_intent_status?: string | null;
   created_at?: string;
   updated_at?: string;

@@ -450,7 +450,6 @@ export const api = {
         trip_outcome: string;
         trip_outcome_reason: string;
         trip_outcome_at: string;
-        stripe_payment_intent_status: string;
       }>,
     ) =>
       http<{ status: string; data: Reserva }>(

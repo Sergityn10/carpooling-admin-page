@@ -9,6 +9,7 @@ import { Card, CardSubtitle, CardTitle } from "../components/ui/Card";
 import Input from "../components/ui/Input";
 import Stat from "../components/ui/Stat";
 import { Table, Td, Th } from "../components/ui/Table";
+import UserPaymentsCard from "../features/payments/components/UserPaymentsCard";
 import { formatDateTime } from "../lib/format";
 
 function generateRandomPassword() {
@@ -490,6 +491,8 @@ export default function UserDetailPage() {
           ) : null}
         </div>
       </Card>
+
+      <UserPaymentsCard userId={id} />
 
       <Card>
         <div className="flex items-center justify-between">
